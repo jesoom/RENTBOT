@@ -1,0 +1,56 @@
+import requests
+from bs4 import BeautifulSoup
+import time
+import json
+
+# Telegram bot setup
+BOT_TOKEN = "8306669553:AAEiGt8D2R_VYsfJFUiAN816x9aaeW9DL40"
+CHAT_ID = "2046421865"  # Replace with your own chat ID
+BASE_URL = "https://www.pararius.nl"
+
+# Cities to monitor
+cities = ["almelo", "arnhem", "deventer", "zwolle", "amersfoort", "zutphen", "hengelo", "enschede"]
+
+# File to keep track of seen listings
+SEEN_FILE = "seen_listings.json"
+
+# Load seen listings
+try:
+    with open(SEEN_FILE, "r") as f:
+        seen = set(json.load(f))
+except FileNotFoundError:
+    seen = set()
+
+def send_telegram_message(text):
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    payload = {"chat_id": CHAT_ID, "text": text, "parse_mode": "HTML"}
+    requests.post(url, data=payload)
+
+def get_listings(city):
+    url = f"{BASE_URL}/huurwoningen/{city}"
+    response = requests.get(url, headers={"User-Agent": "Mozilla/5.0"})
+    soup = BeautifulSoup(response.text, "html.parser")
+    listings = []
+    for item in soup.select("section.property-list > article"):
+        link_tag = item.find("a", href=True)
+        if link_tag:
+            link = BASE_URL + link_tag["href"]
+            title = link_tag.get_text(strip=True)
+            listings.append((title, link))
+    return listings
+
+while True:
+    new_found = []
+    for city in cities:
+        listings = get_listings(city)
+        for title, link in listings:
+            if link not in seen:
+                seen.add(link)
+                new_found.append((city, title, link))
+    if new_found:
+        for city, title, link in new_found:
+            send_telegram_message(f"🏡 <b>{city.title()}</b>\n{title}\n{link}")
+        with open(SEEN_FILE, "w") as f:
+            json.dump(list(seen), f)
+    time.sleep(60)  # Check every hour
+ 
